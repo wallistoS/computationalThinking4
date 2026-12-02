@@ -30,12 +30,6 @@ function fromObjectRow({ board_id, created_at, ...row }: Record<string, unknown>
   return fromRow(row) as BoardObject
 }
 
-export async function listBoards() {
-  const { data, error } = await supabase.from('boards').select().order('created_at', { ascending: false })
-  if (error) throw new Error(error.message)
-  return data.map(row => fromRow(row) as Board)
-}
-
 export async function getBoard(id: string) {
   const { data, error } = await supabase.from('boards').select().eq('id', id).maybeSingle()
   if (error) throw new Error(error.message)
@@ -88,4 +82,53 @@ export async function deleteObject(id: string) {
   const { data, error } = await supabase.from('objects').delete().eq('id', id).select()
   if (error) throw new Error(error.message)
   return data.length > 0
+}
+
+// ---- Profiles and members ----
+
+export type Profile = { id: string; email: string; name: string; avatarUrl: string | null }
+export type Member = { name: string; avatarUrl: string | null }
+
+// Emails are stored in lower case, so the search can compare them exactly (no patterns).
+// Called on every login, so name and avatar stay up to date.
+export async function saveProfile({ id, email, name, avatarUrl }: Profile) {
+  const { error } = await supabase.from('profiles').upsert({ id, email: email.toLowerCase(), name, avatar_url: avatarUrl })
+  if (error) throw new Error(error.message)
+}
+
+export async function findProfileByEmail(email: string) {
+  const { data, error } = await supabase.from('profiles').select('id').eq('email', email.toLowerCase()).maybeSingle()
+  if (error) throw new Error(error.message)
+  return data?.id as string | undefined
+}
+
+export async function isMember(boardId: string, userId: string) {
+  const { data, error } = await supabase.from('board_members').select('user_id').match({ board_id: boardId, user_id: userId })
+  if (error) throw new Error(error.message)
+  return data.length > 0
+}
+
+// Adding someone who is already a member changes nothing.
+export async function addMember(boardId: string, userId: string) {
+  const { error } = await supabase.from('board_members').upsert({ board_id: boardId, user_id: userId })
+  if (error) throw new Error(error.message)
+}
+
+// The boards a user is a member of, newest first, each with the names and avatars of all members.
+export async function listBoardsOf(userId: string, onlyBoardId?: string) {
+  let query = supabase
+    .from('boards')
+    .select('id, name, created_at, mine:board_members!inner(user_id), board_members(profiles(name, avatar_url))')
+    .eq('mine.user_id', userId)
+    .order('created_at', { ascending: false })
+  if (onlyBoardId) query = query.eq('id', onlyBoardId)
+  const { data, error } = await query
+  if (error) throw new Error(error.message)
+  return data.map(({ id, name, created_at, board_members }) => ({
+    id,
+    name,
+    createdAt: created_at,
+    members: (board_members as unknown as { profiles: { name: string; avatar_url: string | null } }[])
+      .map(({ profiles }) => ({ name: profiles.name, avatarUrl: profiles.avatar_url }) as Member),
+  }))
 }
