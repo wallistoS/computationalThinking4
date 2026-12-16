@@ -1,6 +1,6 @@
 import { createMiddleware } from 'hono/factory'
-import { currentUser } from './auth.js'
-import { findBoardIdOfObject, isMember, type Member } from './storage.js'
+import { currentUser, FRONTEND_URL } from './auth.js'
+import { isMember, type Member } from './storage.js'
 
 // Middleware runs before the route. It either stops the request with an error,
 // or lets it through with next(). What it found out is stored on the context (c.set).
@@ -21,9 +21,10 @@ export const requireBoardMember = createMiddleware<Env>(async (c, next) => {
   await next()
 })
 
-// Same for a single object: it is allowed if you are a member of the board it lies on.
-export const requireObjectMember = createMiddleware<Env>(async (c, next) => {
-  const boardId = await findBoardIdOfObject(c.req.param('id')!)
-  if (!boardId || !(await isMember(boardId, c.get('user').id))) return c.json({ error: 'Object not found' }, 404)
+// WebSockets are not protected by CORS: any page on the same site (another localhost port,
+// another subdomain) could open one, and the browser would send the login cookies along.
+// The browser always sets the Origin header, so only connections from our own frontend get through.
+export const requireFrontendOrigin = createMiddleware<Env>(async (c, next) => {
+  if (c.req.header('origin') !== FRONTEND_URL) return c.json({ error: 'Origin not allowed' }, 403)
   await next()
 })

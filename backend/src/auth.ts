@@ -13,6 +13,9 @@ export const FRONTEND_URL = process.env.FRONTEND_URL ?? 'http://localhost:3000'
 const COOKIE = { httpOnly: true, sameSite: 'Lax', path: '/' } as const
 const THIRTY_DAYS = 60 * 60 * 24 * 30
 
+// Who you can log in with. Both are set up in the Supabase dashboard.
+const PROVIDERS = ['google', 'discord'] as const
+
 // supabase-js wants a storage for the login flow. On the server every request gets a
 // fresh one in memory; what has to survive between requests goes into a cookie instead.
 const VERIFIER_KEY = 'auth-code-verifier'
@@ -35,9 +38,10 @@ function setSessionCookies(c: Context, session: Session) {
 }
 
 // Only what the frontend needs to show who is logged in.
+// Discord does not always send a full_name, but always a name.
 function toUser(user: User) {
-  const { full_name, avatar_url } = user.user_metadata
-  return { id: user.id, name: full_name ?? user.email, avatarUrl: avatar_url }
+  const { full_name, name, avatar_url } = user.user_metadata
+  return { id: user.id, name: full_name ?? name ?? user.email, avatarUrl: avatar_url }
 }
 
 // Who sent this request? Read from the cookies; undefined if nobody is logged in.
@@ -61,11 +65,13 @@ export async function currentUser(c: Context) {
 
 export const auth = new Hono()
 
-// Step 1: send the browser to Google (via Supabase).
+// Step 1: send the browser to Google or Discord (via Supabase), e.g. /auth/login?provider=discord.
 auth.get('/login', async (c) => {
+  const provider = PROVIDERS.find(name => name === c.req.query('provider'))
+  if (!provider) return c.text('Unknown login provider', 400)
   const { auth, store } = supabaseAuth()
   const { data, error } = await auth.signInWithOAuth({
-    provider: 'google',
+    provider,
     options: { redirectTo: `${BACKEND_URL}/auth/callback`, skipBrowserRedirect: true },
   })
   if (error) throw error
@@ -74,7 +80,7 @@ auth.get('/login', async (c) => {
   return c.redirect(data.url)
 })
 
-// Step 2: Google sends the browser back with a one-time code; trade it for a session.
+// Step 2: Google or Discord sends the browser back with a one-time code; trade it for a session.
 auth.get('/callback', async (c) => {
   const code = c.req.query('code')
   const verifier = getCookie(c, 'code_verifier')

@@ -13,8 +13,14 @@ const { user, login, logout } = useAuth()
       <LogOutIcon />
     </Button>
   </div>
-  <Button v-else variant="outline" @click="login">
-    <LogInIcon />
-    Mit Google anmelden
-  </Button>
+  <div v-else class="flex items-center gap-2">
+    <Button variant="outline" @click="login('google')">
+      <LogInIcon />
+      Mit Google anmelden
+    </Button>
+    <Button variant="outline" @click="login('discord')">
+      <LogInIcon />
+      Mit Discord anmelden
+    </Button>
+  </div>
 </template>

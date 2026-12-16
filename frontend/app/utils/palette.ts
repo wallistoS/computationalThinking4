@@ -21,3 +21,11 @@ export const COLOR_PALETTES: Partial<Record<string, Record<string, string>>> = {
 }
 
 export const FONT_SIZES = { S: 14, M: 18, L: 24, XL: 32 } as const
+
+// Every window on a board gets its own color for cursor, selection frame and avatar ring.
+// The server hands out the number; it picks the lowest one nobody on the board uses yet.
+export const PEER_COLORS = ['#e11d48', '#2563eb', '#16a34a', '#d97706', '#7c3aed', '#0891b2', '#db2777', '#4b5563']
+
+export function peerColor(color: number) {
+  return PEER_COLORS[color % PEER_COLORS.length]
+}

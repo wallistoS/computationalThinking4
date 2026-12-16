@@ -11,9 +11,11 @@ const VARIANTS: Record<BoardObject['type'], Component> = {
   'circle': CircleShape,
 }
 
-const { objects, load, addObject, resizeObject, updateText, updateStyle } = useBoard()
+const { objects, load, leave, addObject, resizeObject, updateText, updateStyle } = useBoard()
 const board = await useBoards().getBoard(useRoute().params.id as string)
 if (board) await load(board.id)
+// Leaving the page closes the live connection, so this board stops sending changes here.
+onUnmounted(leave)
 
 // Local UI state of this user; it is not part of the shared board state.
 const scale = ref(1)
@@ -23,6 +25,21 @@ const editingId = ref<string | null>(null)
 
 const gesture = useObjectGesture(scale)
 useShortcuts(selectedId, editingId)
+
+// Presence: the others see this window's cursor, view and selection.
+const { send } = usePresence()
+const { followingId, follow, unfollow } = useFollow(offset, scale)
+watch(selectedId, id => send({ type: 'select', id }))
+
+function onPointerMove(event: PointerEvent) {
+  send({ type: 'cursor', x: (event.clientX - offset.value.x) / scale.value, y: (event.clientY - offset.value.y) / scale.value })
+}
+
+// Scrolling, zooming or dragging the canvas yourself ends following someone.
+function onCanvasPointerDown() {
+  selectedId.value = null
+  unfollow()
+}
 
 const selectedObject = computed(() => objects.value.find(object => object.id === selectedId.value))
 
@@ -62,7 +79,14 @@ function onEdit(object: BoardObject) {
     </Button>
   </div>
   <div v-else>
-    <InfiniteCanvas v-model:scale="scale" v-model:offset="offset" @pointerdown="selectedId = null">
+    <InfiniteCanvas
+      v-model:scale="scale"
+      v-model:offset="offset"
+      @pointerdown="onCanvasPointerDown"
+      @wheel="unfollow"
+      @pointermove="onPointerMove"
+      @pointerleave="send({ type: 'cursor-hide' })"
+    >
       <component
         :is="VARIANTS[object.type]"
         v-for="object in objects"
@@ -76,7 +100,10 @@ function onEdit(object: BoardObject) {
         @text="(text: string) => updateText(object.id, text)"
         @resize="(rect: Rect) => resizeObject(object.id, rect)"
       />
+      <PeerSelections />
     </InfiniteCanvas>
+    <PeerCursors :offset="offset" :scale="scale" />
+    <PeerAvatars :following-id="followingId" @follow="follow" />
     <ObjectContextBar
       v-if="selectedObject"
       :object="selectedObject"

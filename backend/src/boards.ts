@@ -1,16 +1,21 @@
 import { Hono } from 'hono'
-import { type Env, requireBoardMember } from './middleware.js'
-import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, insertObject, listBoards, listObjects, renameBoard } from './storage.js'
+import { type Env, requireBoardMember, requireFrontendOrigin } from './middleware.js'
+import { onlineUserIds } from './rooms.js'
+import { live } from './live.js'
+import { addMember, deleteBoard, findProfileByEmail, getBoard, insertBoard, listBoards, listObjects, renameBoard } from './storage.js'
 
-// REST routes for the boards and for the objects on one board.
+// REST routes for the boards and for loading the objects on one board.
+// Objects are changed live, over the WebSocket route at the end.
 // Who is logged in is already checked in index.ts (requireLogin).
 export const boards = new Hono<Env>()
 
 // Every route with a board id is only for members of that board.
 boards.use('/:id/*', requireBoardMember)
 
+// online: who has the board open right now, for the green ring in the overview.
 boards.get('/', async (c) => {
-  return c.json(await listBoards(c.get('user').id))
+  const list = await listBoards(c.get('user').id)
+  return c.json(list.map(board => ({ ...board, online: onlineUserIds(board.id) })))
 })
 
 boards.post('/', async (c) => {
@@ -59,12 +64,5 @@ boards.get('/:id/objects', async (c) => {
   return c.json(await listObjects(boardId))
 })
 
-boards.post('/:id/objects', async (c) => {
-  const boardId = c.req.param('id')
-  const object = await c.req.json()
-  if (typeof object.id !== 'string') return c.json({ error: 'Object needs an id' }, 400)
-  if (!(await getBoard(boardId))) return c.json({ error: 'Board not found' }, 404)
-  const created = await insertObject(boardId, object)
-  if (!created) return c.json({ error: 'An object with this id already exists' }, 409)
-  return c.json(created, 201)
-})
+// Under /:id/, so requireBoardMember checks the handshake before the WebSocket opens.
+boards.get('/:id/live', requireFrontendOrigin, live)

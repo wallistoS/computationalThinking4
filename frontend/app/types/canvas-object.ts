@@ -46,6 +46,14 @@ export type StyleChanges = Partial<Pick<TextObject, 'fontSize' | 'bold'>> & { co
 
 export type Rect = Pick<CanvasObject, 'x' | 'y' | 'width' | 'height'>
 
+export type ObjectChanges = Partial<Rect> & StyleChanges & { text?: string }
+
+// One change to the board. It is applied locally and sent to everyone else on the board.
+export type Command =
+  | { type: 'create', object: BoardObject }
+  | { type: 'update', id: string, changes: ObjectChanges }
+  | { type: 'delete', id: string }
+
 export type Corner = 'nw' | 'ne' | 'sw' | 'se'
 export type GestureMode = 'move' | Corner
 

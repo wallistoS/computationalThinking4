@@ -17,9 +17,9 @@ export function useAuth() {
     }
   }
 
-  // A real page change, not fetch: the browser has to go to Google and come back.
-  function login() {
-    window.location.href = `${apiBase}/auth/login`
+  // A real page change, not fetch: the browser has to go to Google or Discord and come back.
+  function login(provider: 'google' | 'discord') {
+    window.location.href = `${apiBase}/auth/login?provider=${provider}`
   }
 
   async function logout() {
